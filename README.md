@@ -6,18 +6,17 @@
 
 * **Zero External Assets:** Meshes, skeletal weights, textures, audio waveforms, and vocal formants are synthesized mathematically at runtime or build time.
 
-* **Modular Monolith Architecture:** Every domain lives inside a single cohesive library under clean namespace boundaries (Assembler.*), sharing common math primitives, noise kernels, and buffer structures with zero cross-project overhead.
+* **Modular Monolith Architecture:** Every domain lives inside a single cohesive library under clean namespace boundaries (`Assembler.*`), sharing common math primitives, noise kernels, and buffer structures with zero cross-project overhead.
 
-* **Engine-Agnostic Output:** Generators output raw, standardized data containers (MeshData, vertex/index arrays, 4-bone skinning attributes, and PCM audio buffers) that plug directly into custom DirectX/Vulkan engines, Silk.NET, MonoGame, Unity, or Godot.
+* **Engine-Agnostic & Zero-Allocation Runtime:** Generators output raw, standardized data containers (`MeshData`, vertex/index arrays, 4-bone skinning attributes, and `Span<Matrix4x4>` skinning matrices) that plug directly into custom DirectX/Vulkan engines (`Vulcan`), Unity, Godot, or MonoGame with zero per-frame GC allocations.
 
-* **Parametric & Deterministic:** Every asset is driven by strongly typed definition classes (CharacterDefinition, HeadDefinition, TorsoDefinition, etc.), making runtime customization, character creators, and seed-based variation effortless.
+* **Native AOT Ready:** Built strictly with `System.Numerics` SIMD math, `Span<T>`, and zero reflection or runtime code generation, compiling cleanly under `PublishAot=true`.
+
+* **Parametric & Deterministic:** Every asset is driven by strongly typed definition classes (`CharacterDefinition`, `HeadDefinition`, `TorsoDefinition`, `ArmDefinition`, `LegDefinition`), making runtime customization, character creators, and seed-based variation effortless.
 
 ## Architecture (Modular Monolith)
 
-
-```
-text
-
+```text
 Assembler/
 ├── Common/                     # Core MeshData buffers, math helpers, and shared asset containers
 ├── CharacterBuilder/           # Parametric 3D anime character mesh & skeletal skinning pipeline
@@ -25,12 +24,11 @@ Assembler/
 │   └── Geometry/               # Cross-section & spline-based anatomical mesh generators
 ├── Terrain/                    # [Planned] Noise kernels, erosion simulation, and chunked meshing
 ├── Textures/                   # [Planned] Procedural PBR maps, noise filters, and cel-shading ramps
-├── Audio/                      # [Planned] Real-time DSP synthesis,   procedural foley, and SFX
+├── Audio/                      # [Planned] Real-time DSP synthesis, procedural foley, and SFX
 └── Voice/                      # [Planned] Formant & physical-modeling vocal tract synthesis
 
 Assembler.Test/                 # Standalone Silk.NET + DirectX 11 real-time inspection viewport
 ```
-
 ## Modules & Roadmap
 
 
@@ -47,12 +45,22 @@ Generates full-body, anime-proportioned 3D character meshes complete with area-w
 	
 	* `ArmGenerator` — Parallel-transport (Bishop frame) spline limb generator with deltoid socket embedding, natural A-pose angles, inward-rotated palms, and 4-bone skinning (Chest, UpperArm, Forearm, Hand).
 	
-	* Male & Female Presets — Built-in `CharacterDefinition.CreateFemale()` and `CharacterDefinition.CreateMale()` factories with full slider overrides.
+	* `LegGenerator` — Spline-based thigh, knee, calf, ankle, and flat-soled foot generator anchored into the pelvis base with 4-bone skinning (Spine, Thigh, Shin, Foot).
+	
+	* `SkeletonGenerator` & `CharacterBoneMap` — Automatic 16-joint skeletal hierarchy generation with world-space bind positions and InverseBindMatrices.
+	
+	* `CharacterPose` **& Forward Kinematics** — Zero-allocation EvaluateWorldTransforms and EvaluateSkinningMatrices (Span<Matrix4x4>) plus built-in poses (CreateNaturalIdle).
+	
+	* `MeshSkinning` & `CombineBodyMesh()` — Single-draw-call mesh batching and zero-allocation Span<float> CPU skinning fallback alongside GPU skinning output.
+	
+	* **Male & Female Presets** — Built-in `CharacterDefinition.CreateFemale()` and `CharacterDefinition.CreateMale()` factories with full slider overrides.
 	
 * Up Next:
-	* `LegGenerator` — Thigh, knee, calf, and foot generation anchored to the pelvis base.
-	* **Facial Geometry** — Stylized anime nose ridge, ears, eye sockets, and irises.
-	* **Procedural Hair** — Spline/ribbon-based bangs, side locks, and back hair volume.
+	* **Facial Geometry** (`FaceGenerator`) — Stylized anime nose ridge, ears, eye sockets, and layered iris/highlight meshes.
+	
+	* **Procedural Hair** (`HairGenerator`) — Spline/ribbon-based bangs, side locks, and back hair volume.
+	
+	* **Procedural Clothing** (`OutfitGenerator`) — Body-conforming shirts, skirts, sleeves, and pants.
 
 2. `Assembler.Terrain` *(Planned)*
 
@@ -66,7 +74,7 @@ Generates full-body, anime-proportioned 3D character meshes complete with area-w
 
 * Anime cel-shading gradient ramps, stylized fabric weaves, and procedural surface grain.
 
-4. `Assembler.Audio` (Planned)
+4. `Assembler.Audio` *(Planned)*
 
 * Pure C# DSP oscillators, filters, envelopes, and resonators.
 
@@ -81,34 +89,38 @@ Generates full-body, anime-proportioned 3D character meshes complete with area-w
 ## Quick Start
 
 
-### Generating a Character Mesh
+### Generating & Posing a Character Mesh
 
 ```csharp
+using System.Numerics;
 using Assembler.CharacterBuilder;
 using Assembler.CharacterBuilder.CharacterDefinitions;
+using Assembler.Common;
 
-// Create a preset (or customize individual proportions)
+// 1. Create a Male or Female preset (and customize individual proportions)
 CharacterDefinition definition = CharacterDefinition.CreateFemale();
 definition.Torso.BustVolume = 0.025f;
 definition.Arm.APoseAngleRadians = 0.95f;
 
-// Generate rigged meshes with bone palette indices
-Character character = CharacterBuilder.Generate(
-    definition,
-    spineBoneIndex: 0,
-    chestBoneIndex: 1,
-    neckBoneIndex: 2,
-    headBoneIndex: 3,
-    leftUpperArmBoneIndex: 4,
-    leftForearmBoneIndex: 5,
-    leftHandBoneIndex: 6,
-    rightUpperArmBoneIndex: 7,
-    rightForearmBoneIndex: 8,
-    rightHandBoneIndex: 9);
+// 2. Generate rigged meshes + 16-bone skeleton
+Character character = CharacterBuilder.Generate(definition);
 
-// Access raw vertex, normal, index, and skinning buffers
-float[] headVertices = character.Head.Vertices;
-uint[] headIndices = character.Head.Indices;
+// 3. Batch all 7 body parts into a single GPU-skinnable draw call
+MeshData fullBodyMesh = character.CombineBodyMesh();
+
+// 4. Evaluate Forward Kinematics (FK) skinning matrices with zero heap allocations
+CharacterPose pose = CharacterPose.CreateNaturalIdle(character.BoneMap);
+Span<Matrix4x4> skinningMatrices = stackalloc Matrix4x4[character.Skeleton.BoneCount];
+character.Skeleton.EvaluateSkinningMatrices(pose, skinningMatrices);
+
+// Option A: GPU Skinning (Recommended — upload matrices directly to your shader constant buffer)
+renderer.SetBoneMatrices(skinningMatrices);
+renderer.Draw(fullBodyMesh, model, projection);
+
+// Option B: Zero-Allocation CPU Skinning Fallback (for renderers without skinning shaders)
+Span<float> deformedVertices = stackalloc float[fullBodyMesh.Vertices.Length];
+Span<float> deformedNormals = stackalloc float[fullBodyMesh.Normals!.Length];
+MeshSkinning.ApplySkinning(fullBodyMesh, skinningMatrices, deformedVertices, deformedNormals);
 ```
 
 ## Running the DirectX 11 Previewer

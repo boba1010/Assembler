@@ -30,6 +30,7 @@ public sealed unsafe class AssemblerPreviewer : IDisposable
     private MeshRenderer _meshRenderer = null!;
 
     private readonly Queue<(MeshData Mesh, Matrix4x4 Model, Matrix4x4 Projection)> drawQueue = [];
+    private readonly Matrix4x4[] _boneMatrices = new Matrix4x4[RenderResources.MaxBones];
 
     public IInputContext Input { get; private set; } = null!;
 
@@ -37,9 +38,16 @@ public sealed unsafe class AssemblerPreviewer : IDisposable
 
     public AssemblerPreviewer(IWindow window)
     {
+        Array.Fill(_boneMatrices, Matrix4x4.Identity);
         _window = window;
         _window.Load += Window_Load;
         _window.Render += Window_Render;
+    }
+
+    public void SetBoneMatrices(ReadOnlySpan<Matrix4x4> matrices)
+    {
+        int count = Math.Min(matrices.Length, RenderResources.MaxBones);
+        matrices[..count].CopyTo(_boneMatrices);
     }
 
     public void Draw(MeshData mesh, Matrix4x4 model, Matrix4x4 projection)
@@ -75,6 +83,8 @@ public sealed unsafe class AssemblerPreviewer : IDisposable
         _commandBuffer.ClearDepth(1f);
 
         _commandBuffer.SetPipeline(_resources.OpaquePipeline);
+
+        _meshRenderer.SetBoneMatrices(_boneMatrices);
 
         foreach (var (Mesh, Model, Projection) in drawQueue)
         {

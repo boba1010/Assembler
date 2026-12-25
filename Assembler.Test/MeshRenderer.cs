@@ -6,32 +6,53 @@ using Vulcan.Graphics;
 
 namespace Assembler.Test;
 
-public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandBuffer, RenderResources resources) : IDisposable
+public sealed class MeshRenderer : IDisposable
 {
+    private const uint VertexStride = 56; // 3 floats Pos + 3 floats Norm + 4 floats BoneIdx + 4 floats BoneWeight
+
+    private readonly IGraphicsDevice _device;
+    private readonly ICommandBuffer _commandBuffer;
+    private readonly RenderResources _resources;
     private readonly Dictionary<MeshData, GPUMesh> _gpuMeshes = [];
+
+    private readonly Matrix4x4[] _bonePalette = new Matrix4x4[RenderResources.MaxBones];
+    private readonly byte[] _constantStaging = new byte[64 + (RenderResources.MaxBones * 64)];
+
+    public MeshRenderer(IGraphicsDevice device, ICommandBuffer commandBuffer, RenderResources resources)
+    {
+        _device = device;
+        _commandBuffer = commandBuffer;
+        _resources = resources;
+
+        Array.Fill(_bonePalette, Matrix4x4.Identity);
+    }
+
+    public void SetBoneMatrices(ReadOnlySpan<Matrix4x4> matrices)
+    {
+        int count = Math.Min(matrices.Length, RenderResources.MaxBones);
+        matrices[..count].CopyTo(_bonePalette);
+
+        for (int i = count; i < RenderResources.MaxBones; i++)
+            _bonePalette[i] = Matrix4x4.Identity;
+    }
 
     public void Draw(MeshData mesh, Matrix4x4 mvp)
     {
         var gpuMesh = GetOrCreateMesh(mesh);
 
-        Span<byte> data = stackalloc byte[64];
-        MemoryMarshal.Write(data, in mvp);
+        // Write MVP (bytes 0..64) and BonePalette (bytes 64..4160) into staging buffer
+        Span<byte> staging = _constantStaging;
+        MemoryMarshal.Write(staging[..64], in mvp);
+        MemoryMarshal.AsBytes(_bonePalette.AsSpan()).CopyTo(staging[64..]);
 
-        resources.ConstantBuffer.Upload(data);
+        _resources.ConstantBuffer.Upload(staging);
 
-        commandBuffer.SetVertexBuffer(gpuMesh.VertexBuffer, 12);
+        _commandBuffer.SetVertexBuffer(gpuMesh.VertexBuffer, VertexStride);
+        _commandBuffer.SetIndexBuffer(gpuMesh.IndexBuffer);
+        _commandBuffer.SetUniformBuffer(_resources.ConstantBuffer);
+        _commandBuffer.SetSampler(_resources.Sampler);
 
-        commandBuffer.SetIndexBuffer(gpuMesh.IndexBuffer);
-        commandBuffer.SetUniformBuffer(resources.ConstantBuffer);
-        commandBuffer.SetSampler(resources.Sampler);
-
-        //if (mesh.Texture is { } texture)
-        //{
-        //    var material = NativeMaterialsManager.Get(texture);
-        //    commandBuffer.SetTexture(material.Atlas.Resource);
-        //}
-
-        commandBuffer.DrawIndexed((uint)mesh.Indices.Length);
+        _commandBuffer.DrawIndexed((uint)mesh.Indices.Length);
     }
 
     private GPUMesh GetOrCreateMesh(MeshData mesh)
@@ -39,7 +60,46 @@ public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandB
         if (_gpuMeshes.TryGetValue(mesh, out var gpuMesh))
             return gpuMesh;
 
-        var vertexData = MemoryMarshal.AsBytes(mesh.Vertices.AsSpan());
+        int vertexCount = mesh.Vertices.Length / 3;
+        var packedVertices = new SkinnedVertex[vertexCount];
+
+        bool hasNormals = mesh.Normals is { Length: > 0 };
+        bool hasBones = mesh.BoneIndices is { Length: > 0 } && mesh.BoneWeights is { Length: > 0 };
+
+        for (int i = 0; i < vertexCount; i++)
+        {
+            int vOff = i * 3;
+            int bOff = i * 4;
+
+            Vector3 pos = new(
+                mesh.Vertices[vOff],
+                mesh.Vertices[vOff + 1],
+                mesh.Vertices[vOff + 2]);
+
+            Vector3 normal = hasNormals
+                ? new Vector3(mesh.Normals![vOff], mesh.Normals[vOff + 1], mesh.Normals[vOff + 2])
+                : Vector3.UnitY;
+
+            Vector4 boneIndices = hasBones
+                ? new Vector4(
+                    mesh.BoneIndices![bOff],
+                    mesh.BoneIndices[bOff + 1],
+                    mesh.BoneIndices[bOff + 2],
+                    mesh.BoneIndices[bOff + 3])
+                : Vector4.Zero;
+
+            Vector4 boneWeights = hasBones
+                ? new Vector4(
+                    mesh.BoneWeights![bOff],
+                    mesh.BoneWeights[bOff + 1],
+                    mesh.BoneWeights[bOff + 2],
+                    mesh.BoneWeights[bOff + 3])
+                : Vector4.Zero;
+
+            packedVertices[i] = new SkinnedVertex(pos, normal, boneIndices, boneWeights);
+        }
+
+        var vertexData = MemoryMarshal.AsBytes(packedVertices.AsSpan());
         var indexData = MemoryMarshal.AsBytes(mesh.Indices.AsSpan());
 
         ulong vertexCapacity = GetBufferCapacity((ulong)vertexData.Length);
@@ -72,7 +132,7 @@ public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandB
 
     private IBuffer CreateVertexBuffer(ulong size)
     {
-        return device.CreateBuffer(new()
+        return _device.CreateBuffer(new()
         {
             Size = size,
             Usage = BufferUsage.Vertex,
@@ -82,7 +142,7 @@ public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandB
 
     private IBuffer CreateIndexBuffer(ulong size)
     {
-        return device.CreateBuffer(new()
+        return _device.CreateBuffer(new()
         {
             Size = size,
             Usage = BufferUsage.Index,
@@ -98,6 +158,13 @@ public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandB
         _gpuMeshes.Clear();
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct SkinnedVertex(
+        Vector3 Position,
+        Vector3 Normal,
+        Vector4 BoneIndices,
+        Vector4 BoneWeights);
+
     private sealed class GPUMesh(IBuffer vertexBuffer, IBuffer indexBuffer, ulong vertexCapacity, ulong indexCapacity) : IDisposable
     {
         public IBuffer VertexBuffer { get; private set; } = vertexBuffer;
@@ -105,22 +172,6 @@ public sealed class MeshRenderer(IGraphicsDevice device, ICommandBuffer commandB
 
         public ulong VertexCapacity { get; private set; } = vertexCapacity;
         public ulong IndexCapacity { get; private set; } = indexCapacity;
-
-        public void ResizeVertexBuffer(IBuffer buffer, ulong capacity)
-        {
-            VertexBuffer.Dispose();
-
-            VertexBuffer = buffer;
-            VertexCapacity = capacity;
-        }
-
-        public void ResizeIndexBuffer(IBuffer buffer, ulong capacity)
-        {
-            IndexBuffer.Dispose();
-
-            IndexBuffer = buffer;
-            IndexCapacity = capacity;
-        }
 
         public void Dispose()
         {

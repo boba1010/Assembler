@@ -125,6 +125,9 @@ public static class ArmGenerator
         Vector3 binormal = Vector3.Normalize(Vector3.Cross(tangents[0], forwardRef));
         Vector3 normal = Vector3.Normalize(Vector3.Cross(binormal, tangents[0]));
 
+        // Capture initial frame orientation before loop mutates normal/binormal
+        bool flipWinding = Vector3.Dot(Vector3.Cross(normal, binormal), tangents[0]) > 0f;
+
         var positions = new List<Vector3>();
         var stationWeights = new List<(float Chest, float Upper, float Forearm, float Hand)>();
         var indices = new List<uint>();
@@ -187,10 +190,7 @@ public static class ArmGenerator
         positions.Add(fingerTipPos);
         stationWeights.Add((0f, 0f, 0f, 1f));
 
-        // Ensure outward CCW triangle winding regardless of Left (+X) or Right (-X) tangent direction
-        bool flipWinding = Vector3.Dot(Vector3.Cross(normal, binormal), tangents[0]) < 0f;
-
-        // Start cap
+        // Start cap (CCW outward-facing)
         uint firstRing = 1;
         for (int i = 0; i < Segments; i++)
         {
@@ -210,7 +210,7 @@ public static class ArmGenerator
             }
         }
 
-        // Connect consecutive rings
+        // Connect consecutive rings (CCW outward-facing)
         for (int s = 0; s < stations.Length - 1; s++)
         {
             uint lowerStart = 1u + (uint)(s * Segments);
@@ -249,7 +249,7 @@ public static class ArmGenerator
             }
         }
 
-        // End cap (fingertips)
+        // End cap (fingertips, CCW outward-facing)
         uint lastRing = 1u + (uint)((stations.Length - 1) * Segments);
         for (int i = 0; i < Segments; i++)
         {
@@ -269,7 +269,7 @@ public static class ArmGenerator
             }
         }
 
-        // Smooth area-weighted normals
+        // Smooth area-weighted outward normals
         var normals = new Vector3[positions.Count];
         for (int i = 0; i < indices.Count; i += 3)
         {

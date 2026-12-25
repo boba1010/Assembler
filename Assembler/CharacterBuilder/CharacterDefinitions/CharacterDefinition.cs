@@ -20,6 +20,8 @@ public sealed class CharacterDefinition
 
     public ArmDefinition Arm { get; set; } = new();
 
+    public LegDefinition Leg { get; set; } = new();
+
     public static CharacterDefinition CreateFemale() => new()
     {
         Gender = BodyGender.Female,
@@ -68,6 +70,22 @@ public sealed class CharacterDefinition
             WristRadius = 0.021f,
             PalmWidth = 0.033f,
             PalmThickness = 0.013f
+        },
+        Leg = new LegDefinition
+        {
+            ThighLength = 0.40f,
+            ShinLength = 0.39f,
+            FootLength = 0.20f,
+            AnkleHeight = 0.064f,
+            UpperThighRadius = 0.072f,
+            MidThighRadius = 0.062f,
+            KneeRadius = 0.041f,
+            CalfRadius = 0.045f,
+            AnkleRadius = 0.027f,
+            FootWidth = 0.035f,
+            FootHeight = 0.022f,
+            HipOffsetRatio = 0.53f,
+            StanceAngleRadians = 0.03f
         }
     };
 
@@ -119,6 +137,23 @@ public sealed class CharacterDefinition
             WristRadius = 0.027f,
             PalmWidth = 0.041f,
             PalmThickness = 0.016f
+        },
+        Leg = new LegDefinition
+        {
+            ThighLength = 0.44f,
+            ShinLength = 0.43f,
+            FootLength = 0.235f,
+            AnkleHeight = 0.075f,
+            UpperThighRadius = 0.082f,
+            MidThighRadius = 0.072f,
+            KneeRadius = 0.050f,
+            CalfRadius = 0.055f,
+            AnkleRadius = 0.034f,
+            FootWidth = 0.043f,
+            FootHeight = 0.027f,
+            HipOffsetRatio = 0.56f,
+            StanceAngleRadians = 0.045f
         }
+
     };
 }

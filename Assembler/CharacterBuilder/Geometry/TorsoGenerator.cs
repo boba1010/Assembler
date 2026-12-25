@@ -59,11 +59,10 @@ public static class TorsoGenerator
         // T = 0.0 (hip/pelvis base) up to T = 1.0 (neck collar seam)
         TorsoRing[] rings =
         [
-            new(0.00f, definition.HipWidth * 0.92f,   hipZ * 0.92f,   definition.HipBackOffset,          1.00f, 0.00f, 0.00f), // Pelvis bottom
-            new(0.12f, definition.HipWidth,           hipZ,           definition.HipBackOffset,          0.95f, 0.05f, 0.00f), // Hip widest point
-            new(0.28f, float.Lerp(definition.HipWidth, definition.WaistWidth, 0.65f),
-                       float.Lerp(hipZ, waistZ, 0.65f),
-                       definition.HipBackOffset * 0.4f,                                              0.80f, 0.20f, 0.00f), // Lower abdomen
+            new(0.00f, definition.HipWidth * 0.98f, hipZ * 0.94f, definition.HipBackOffset * 0.95f,   1.00f, 0.00f, 0.00f), // Flush pelvis base
+            new(0.07f, definition.HipWidth * 1.00f, hipZ * 0.98f, definition.HipBackOffset, 0.98f, 0.02f, 0.00f), // Lower hip curve
+            new(0.15f, definition.HipWidth * 0.99f, hipZ, definition.HipBackOffset, 0.95f, 0.05f, 0.00f), // Hip widest point
+            new(0.28f, float.Lerp(definition.HipWidth, definition.WaistWidth, 0.65f), float.Lerp(hipZ, waistZ, 0.65f), definition.HipBackOffset * 0.4f, 0.80f, 0.20f, 0.00f), // Lower abdomen
             new(0.44f, definition.WaistWidth,         waistZ,         0.002f,                            0.55f, 0.45f, 0.00f), // Narrow anime waist
             new(0.62f, definition.ChestWidth * 0.95f, chestZ * 0.95f, definition.ChestForwardOffset,     0.20f, 0.80f, 0.00f), // Lower ribcage
             new(0.76f, definition.ChestWidth,         chestZ,         definition.ChestForwardOffset,     0.05f, 0.95f, 0.00f), // Upper chest / pectorals
