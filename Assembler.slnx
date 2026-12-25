@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Assembler/Assembler.csproj" />
+    <Project Path="D:\My Programs\Vulcan\Vulcan\Vulcan.csproj" />
+    <Project Path="D:\My Programs\Vulcan\Vulcan.SourceGen\Vulcan.SourceGen.csproj" />
+  </Folder>
+  <Folder Name="/testing/">
+    <Project Path="Assembler.Test/Assembler.Test.csproj" />
+  </Folder>
+</Solution>
